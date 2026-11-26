@@ -1,7 +1,7 @@
 #include "ps1.hpp"
 #include <chrono>
 
-const std::string exe = "RenderPolygon/RenderPolygon16BPP.exe";
+const std::string exe = "VBLANK.exe";
 
 void PS1::run() {
 	initialise();
@@ -38,10 +38,9 @@ void PS1::do_tick() {
 	// NOTE TO SELF: OVERFLOW CAUSED ISSUE WITH SCHEDULING HERE!
 	// NEED TO CREATE A MORE COMPLICATED SCHEDULING SYSTEM...
 	mips.tick_component();
+	mips.gpu_tick();
+	mips.cdrom_tick();
 	mips.tick_timers();
-	mips.tick_timers();
-	// BASIC SOLUTION FOR NOW!
-
 }
 
 /*

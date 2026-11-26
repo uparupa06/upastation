@@ -1,4 +1,5 @@
 #include "gpu.hpp"
+#include "irq.hpp"
 
 // For my own organisation, I am just commenting the section of the docs I have used
 // The above never happened
@@ -64,6 +65,10 @@ void GPU::receive_command(uint32_t value) {
 			receive_quick_rectangle(value);
 			return;
 
+		case 0x1F:
+			irq_flag = true;
+			irq->request_interrupt(IRQ_GPU);
+			return;
 		default:
 			if constexpr (SHOW_LOGS) {
 				std::cout << "(POSSIBLE) UNHANDLED TOP 2 BYTES FOR GP0 COMMAND\n";
@@ -529,7 +534,7 @@ void GPU::set_gp1(uint32_t value) {
 	LBS = (value >> 21) & 1;
 	IRS = (value >> 22) & 1;
 	DMSK = (value >> 23) & 1;
-	IRQ = (value >> 24) & 1;
+	irq_flag = (value >> 24) & 1;
 	// DREQ
 	IDLE = (value >> 26) & 1;
 	RFFL = (value >> 27) & 1;
@@ -567,7 +572,7 @@ uint32_t GPU::gp1_read() {
 	return 0x5E800000; // MAGIC NUMBER (REMOVE WHEN THIS FEATURE HAS BEEN WRITTEN)
 	/*gp1 =  (TBX << 0)   | (TBY << 4)  | (ABR  << 5)  | (TPF  << 7)  | (DTD  << 9)  | (DFE << 10)  |
 	       (PBW << 11)  | (PBC << 12) | (~IRS << 13) | (REV  << 14) | (TBY2 << 15) | (HDS2 << 16) | (HDS << 17) | (VDS << 19) | (NPB << 20) | (LBS << 21) | (IRS << 22) |
-	       (DMSK << 23) | (IRQ << 24) | (DREQ() << 25) | (IDLE << 26) | (RFFL << 27) | (WFEP << 28) | (DMD << 29) | (ODE << 31);
+	       (DMSK << 23) | (irq_flag << 24) | (DREQ() << 25) | (IDLE << 26) | (RFFL << 27) | (WFEP << 28) | (DMD << 29) | (ODE << 31);
 	if constexpr (SHOW_LOGS) std::cout << std::hex << std::setfill('0') << std::setw(8) << (int)gp1 << "\n";
 	return gp1;*/
 }
@@ -582,7 +587,7 @@ void GPU::gp1_write(uint32_t value) {
 			gpu_state = GPUState::Idle;
 			break;
 		case 0x02:
-			IRQ = 0;
+			irq_flag = 0;
 			break;
 		case 0x03:
 			DMSK = value & 1;

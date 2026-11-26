@@ -1,4 +1,4 @@
-#include "mips.hpp"
+ #include "mips.hpp"
 #include "utility.hpp"
 #include <limits>
 
@@ -10,11 +10,20 @@ constexpr bool SHOW_PUTCHAR = true;
 
 MIPS::MIPS() {
 	cop0.connect_mips(this);
+	memory.connect_cop0_to_irq(&cop0);
 	initialise();
 }
 
 uint32_t MIPS::ps1_pc_fetch() {
 	return pc_0;
+}
+
+void MIPS::gpu_tick() {
+	memory.update_gpu_clock(2);
+}
+
+void MIPS::tick_timers() {
+	memory.tick_timers();
 }
 
 void MIPS::tick_component() {
@@ -30,9 +39,17 @@ void MIPS::tick_component() {
 		delay_branch_slot = false;
 		delay_branch_take = false;
 		delay_branch_target = 0;
+		if (cop0.interrupt_pending()) {
+			cop0.raise_INT_exception();
+			return;
+		}
 		current_instruction = fetch();
 		do_fetch = false;
 		i_cycle = 0;
+	}
+
+	if (cycle > CPU_CLOCK_FREQUENCY) {
+		cycle = 0;
 	}
 
 	try {
@@ -114,16 +131,6 @@ void MIPS::jump_to_exception(uint32_t vector) {
 	delay_branch_target = 0;
 	do_fetch = true;
 }
-
-/* NEED TO WRITE THIS!
-Instruction MIPS::fetch_instruction() {
-	// TO MAKE
-
-	// Must reset cycle
-
-	cycle = 0;
-}
-*/
 
 constexpr int32_t sign_extend(uint16_t value) {
 	return static_cast<int16_t>(value);

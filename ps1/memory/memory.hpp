@@ -10,7 +10,9 @@
 #include "utility.hpp"
 #include "dma.hpp"
 #include "gpu.hpp"
-#include "timer_manager.hpp"
+#include "irq.hpp"
+#include "cdrom.hpp"
+#include "timer.hpp"
 
 /*
 TO-DO:
@@ -39,6 +41,15 @@ constexpr uint32_t CACHE_CONTROL_BASE  = 0xFFFE0000;
 // IO PORTS
 constexpr uint32_t GP0_ADDRESS = 0x1F801810;
 constexpr uint32_t GP1_ADDRESS = 0x1F801814;
+constexpr uint32_t I_STAT_ADDRESS = 0x1F801070;
+constexpr uint32_t I_MASK_ADDRESS = 0x1F801074;
+constexpr uint32_t CDROM_PORT_0_ADDRESS = 0x1F801800;
+constexpr uint32_t CDROM_PORT_1_ADDRESS = 0x1F801801;
+constexpr uint32_t CDROM_PORT_2_ADDRESS = 0x1F801802;
+constexpr uint32_t CDROM_PORT_3_ADDRESS = 0x1F801803;
+
+constexpr uint32_t SIO0_ADDRESS = 0x1F801040;
+constexpr uint32_t SIO1_ADDRESS = 0x1F801050;
 
 enum MemoryRegion : uint8_t {
 	KSEG0 = 0,
@@ -67,7 +78,7 @@ static bool in_range(uint32_t physical_address, uint32_t base, uint32_t size) {
 	return (physical_address - base) < size;
 }
 
-
+class COP0;
 
 class Memory {
 public:
@@ -109,6 +120,10 @@ public:
 		}
 
 		return region;
+	}
+
+	void tick_timers() {
+		timers.system_clock_tick();
 	}
 
 	void set_isolate_cache(bool on) {
@@ -181,6 +196,12 @@ public:
 	}
 
 	uint8_t read8(uint32_t addr) {
+		if (((addr & 0x1FFFFFF0) == SIO0_ADDRESS) || ((addr & 0x1FFFFFF0) == SIO1_ADDRESS)) {
+			return 0xFF;
+		}
+		if ((addr & 0x1FFFFFFF) >= CDROM_PORT_0_ADDRESS && (addr & 0x1FFFFFFF) <= CDROM_PORT_3_ADDRESS) {
+			return cdrom.host_interface_read(addr & 0x1FFFFFFF);
+		}
 		uint8_t* byte = map(addr, false);
 		if (io_port_access) {
 			return ((read_io(addr) >> (8 * (addr & 0x3))) & 0xFF);
@@ -198,6 +219,30 @@ public:
 			memory_exception = MemoryException;
 			return 0x00;
 		}
+		if ((addr & 0x1FFFFFFF) == I_MASK_ADDRESS) {
+			return irq.read_mask() & 0xFFFF;
+		}
+		if ((addr & 0x1FFFFFFF) == I_STAT_ADDRESS) {
+			return irq.read_stat() & 0xFFFF;
+		}
+		if ((addr & 0x1FFFFFFF) == I_MASK_ADDRESS + 2 || (addr & 0x1FFFFFFF) == I_STAT_ADDRESS + 2) {
+			return 0;
+		}
+		if ((addr & 0x1FFFFF0D) == 0x1F801100 && ((addr & 0xF0) <= 0x20)) {
+		    uint8_t t = (addr & 0xF0) >> 4;
+		    uint32_t v = 0;
+		    switch ((addr >> 2) & 3) {
+		        case 0:
+		        	v = timers.read_count(t); break;
+		        case 1:
+		        	v = timers.read_mode(t);  break;
+		        case 2:
+		        	v = timers.read_comp(t);  break;
+		        default:
+		        	return 0;
+		    }
+		    return (addr & 2) ? (v >> 16) : (v & 0xFFFF);
+		}
 		uint32_t value = uint16_t(read8(addr));
 		R_PAUSE_IF_EXCEPTION
 		value = value | uint16_t(read8(addr + 1) << 8);
@@ -206,6 +251,25 @@ public:
 	}
 
 	uint32_t read32(uint32_t addr) {
+		if (((addr & 0x1FFFFFF0) == SIO0_ADDRESS) || ((addr & 0x1FFFFFF0) == SIO1_ADDRESS)) {
+			std::cout << "SIO READ\n";
+			return 0xFF;
+		}
+		if ((addr & 0x1FFFFF0F) == 0x1F801100 && ((addr & 0xF0) <= 0x20)) {
+			return timers.read_count((addr & 0xF0) >> 4);
+		}
+		if ((addr & 0x1FFFFF0F) == 0x1F801104 && ((addr & 0xF0) <= 0x20)) {
+			return timers.read_mode((addr & 0xF0) >> 4);
+		}
+		if ((addr & 0x1FFFFF0F) == 0x1F801108 && ((addr & 0xF0) <= 0x20)) {
+			return timers.read_comp((addr & 0xF0) >> 4);
+		}
+		if ((addr & 0x1FFFFFFF) == I_MASK_ADDRESS) {
+			return irq.read_mask();
+		}
+		if ((addr & 0x1FFFFFFF) == I_STAT_ADDRESS) {
+			return irq.read_stat();
+		}
 		if (addr & 3) {
 			memory_exception = MemoryException;
 			return 0x00;
@@ -221,9 +285,6 @@ public:
 		if (masked_addr == 0x1F801000) {
 			return read_dma(addr);
 		}
-		if (masked_addr == 0x1F801100 && addr <= 0x1F801128) {
-			return timer_manager.timer_read(addr);
-		}
 		uint32_t value = uint32_t(read8(addr));
 		R_PAUSE_IF_EXCEPTION
 		value = value | (uint32_t(read8(addr + 1) << 8));
@@ -236,6 +297,10 @@ public:
 	}
 
 	void write8(uint32_t addr, uint8_t value) {
+		if ((addr & 0x1FFFFFFF) >= CDROM_PORT_0_ADDRESS && (addr & 0x1FFFFFFF) <= CDROM_PORT_3_ADDRESS) {
+			cdrom.host_interface_write(addr & 0x1FFFFFFF, value);
+			return;
+		}
 		uint8_t* byte = map(addr, true);
 		if (isolate_cache && memory_region != KSEG2) {
 			return;
@@ -257,12 +322,53 @@ public:
 			memory_exception = MemoryException;
 			return;
 		}
+		if ((addr & 0x1FFFFFFF) == I_MASK_ADDRESS) {
+			irq.write_mask(value);
+			return;
+		}
+		if ((addr & 0x1FFFFFFF) == I_STAT_ADDRESS) {
+			irq.write_stat(value);
+			return;
+		}
+		if ((addr & 0x1FFFFFFF) == I_MASK_ADDRESS + 2 || (addr & 0x1FFFFFFF) == I_STAT_ADDRESS + 2) {
+			return;
+		}
+		if ((addr & 0x1FFFFF0D) == 0x1F801100 && ((addr & 0xF0) <= 0x20)) {
+		    if (addr & 2) return;                 // upper halfword is unused
+		    uint8_t t = (addr & 0xF0) >> 4;
+		    switch ((addr >> 2) & 3) {
+		        case 0: timers.write_count(t, value); break;
+		        case 1: timers.write_mode(t, value);  break;
+		        case 2: timers.write_comp(t, value);  break;
+		    }
+		    return;
+		}
 		write8(addr, value & 0xFF);
 		W_PAUSE_IF_EXCEPTION
 		write8(addr + 1, value >> 8);
 	}
 
 	void write32(uint32_t addr, uint32_t value) {
+		if ((addr & 0x1FFFFF0F) == 0x1F801100 && ((addr & 0xF0) <= 0x20)) {
+			timers.write_count((addr & 0xF0) >> 4, value);
+			return;
+		}
+		if ((addr & 0x1FFFFF0F) == 0x1F801104 && ((addr & 0xF0) <= 0x20)) {
+			timers.write_mode((addr & 0xF0) >> 4, value);
+			return;
+		}
+		if ((addr & 0x1FFFFF0F) == 0x1F801108 && ((addr & 0xF0) <= 0x20)) {
+			timers.write_comp((addr & 0xF0) >> 4, value);
+			return;
+		}
+		if ((addr & 0x1FFFFFFF) == I_MASK_ADDRESS) {
+			irq.write_mask(value);
+			return;
+		}
+		if ((addr & 0x1FFFFFFF) == I_STAT_ADDRESS) {
+			irq.write_stat(value);
+			return;
+		}
 		if (addr & 3) {
 			memory_exception = MemoryException;
 			return;
@@ -278,10 +384,6 @@ public:
 		uint32_t masked_addr = (addr & 0xFFFFFF00);
 		if (masked_addr == 0x1F801000) {
 			write_dma(addr, value);
-			return;
-		}
-		if (masked_addr == 0x1F801100 && addr <= 0x1F801128) {
-			timer_manager.timer_write(addr, value);
 			return;
 		}
 		write8(addr, value & 0xFF);
@@ -383,12 +485,31 @@ public:
 
 	void initialise() {
 		gpu.initialise();
-	}
+		irq.connect_gpu(&gpu);
+		irq.connect_dma(&dma);
+		irq.connect_cdrom(&cdrom);
 
-	void tick_timers() {
-		timer_manager.tick_timers();
+		gpu.connect_irq(&irq);
+		dma.connect_irq(&irq);
+		timers.connect_irq(&irq);
+		cdrom.connect_irq(&irq);
+
+		gpu.connect_timer_manager(&timers);
+		timers.connect_gpu(&gpu);
 	}
 	
+	void connect_cop0_to_irq(COP0* cop0) {
+		irq.connect_cop0(cop0);
+	}
+
+	void update_gpu_clock(uint64_t clock) {
+		gpu.update_gpu_clock(clock);
+	}
+
+	void cdrom_tick() {
+		cdrom.cdrom_tick();
+	}
+
 private:
 
 	int cycle_penalty = 0;
@@ -417,8 +538,9 @@ private:
 	// DMA and other components
 	DMA dma;
 	GPU gpu;
-	TimerManager timer_manager;
-
+	IRQ irq;
+	TimerManager timers;
+	CDROM cdrom;
 };
 
 

@@ -16,6 +16,8 @@ struct Channel {
 	uint8_t priority = 0;
 };
 
+class IRQ;
+
 class DMA {
 public:
 	DMA() { }
@@ -96,7 +98,16 @@ public:
 	}
 
 	void set_dicr(uint32_t value) {
-		dicr = value;
+		bool old_master = dicr & 0x80000000;
+
+		uint32_t flags = (dicr & 0x7F000000) & ~(value & 0x7F000000);
+		dicr = (value & 0x00FF803F) | flags;
+		
+		if (old_master) {
+			dicr |= 0x80000000;
+		}
+
+		update_dicr();
 		if constexpr (SHOW_LOGS) {
 			std::cout << "DICR WRITE ";
 			log_32(dicr);
@@ -131,6 +142,10 @@ public:
 		this->memory = memory;
 	}
 
+	void connect_irq(IRQ* irq) {
+		this->irq = irq;
+	}
+
 	// dma.cpp
 	void do_dma();
 	bool channel_condition(int chnum);
@@ -145,6 +160,10 @@ public:
 
 	void tick_component();
 
+	// dma_irq.cpp
+	void update_dicr();
+	void finish_channel(int ch);
+
 private:
 	Channel channels[7] {};
 
@@ -156,4 +175,5 @@ private:
 	uint32_t dpcr = 0;
 	uint32_t dicr = 0;
 
+	IRQ* irq = nullptr;
 };

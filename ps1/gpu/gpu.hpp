@@ -17,6 +17,9 @@ constexpr int VRAM_WIDTH  = 1024;
 constexpr int VRAM_HEIGHT = 512;
 constexpr uint32_t GPU_VERSION = 2;
 
+class IRQ;
+class TimerManager;
+
 class GPU {
 public:
 	GPU() {
@@ -83,6 +86,33 @@ public:
 
 	bool DREQ();
 
+	void connect_irq(IRQ* irq) {
+		this->irq = irq;
+	}
+
+	void connect_timer_manager(TimerManager* timers) {
+		this->timers = timers;
+	}
+
+	// gpu_irq.cpp
+	void update_gpu_clock(uint64_t clock);
+
+	bool is_in_vblank() {
+		return in_vblank;
+	}
+
+	uint32_t dot_divider() {
+		if (HDS2) {
+			return 7;
+		}
+		switch (HDS) {
+			case 0:  return 10;
+			case 1:  return 8;
+			case 2:  return 5;
+			default: return 4;
+		}
+	}
+
 private:
 
 	std::vector<std::vector<uint16_t>> vram;
@@ -98,6 +128,12 @@ private:
 	bool gp1_bypass = false;
 	uint32_t gp1_bypass_value = 0;
 
+	// Timing and Vblank
+	bool in_vblank = false;
+	uint64_t gpu_remainder = 0;
+	uint32_t dot_remainder = 0;
+	uint32_t line_cycle = 0;
+	uint32_t scanline = 0;
 
 	// Rendering Attributes
 
@@ -132,7 +168,7 @@ private:
 	bool HDS2 = false;
 	bool REV = false;
 	bool DMSK = false;
-	bool IRQ = false;
+	bool irq_flag = false;
 	bool IDLE = false;
 	bool RFFL = false;
 	bool WFEP = false;
@@ -153,4 +189,7 @@ private:
 	SDL_Renderer* vram_renderer = nullptr;
 	SDL_Texture* vram_texture = nullptr;
 	SDL_FRect vram_rect;
+
+	IRQ* irq = nullptr;
+	TimerManager* timers = nullptr;
 };

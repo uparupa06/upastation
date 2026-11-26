@@ -48,11 +48,13 @@ bool DMA::channel_condition(int chnum) {
 void DMA::do_dma0_transfer() {
 	if constexpr (SHOW_LOGS) std::cout << "DOING DMA0 transfer\n";
 	clear_bit(channels[0].chcr, CHCR_START_TRANSFER);
+	finish_channel(0);
 }
 
 void DMA::do_dma1_transfer() {
 	if constexpr (SHOW_LOGS) std::cout << "DOING DMA1 transfer\n";
 	clear_bit(channels[1].chcr, CHCR_START_TRANSFER);
+	finish_channel(1);
 }
 
 void DMA::do_dma2_transfer() {
@@ -102,21 +104,25 @@ void DMA::do_dma2_transfer() {
 	}
 	if constexpr (SHOW_LOGS) std::cout << "DID DMA2 transfer\n";
 	clear_bit(ch.chcr, CHCR_START_TRANSFER);
+	finish_channel(2);
 }
 
 void DMA::do_dma3_transfer() {
 	if constexpr (SHOW_LOGS) std::cout << "DOING DMA3 transfer\n";
 	clear_bit(channels[3].chcr, CHCR_START_TRANSFER);
+	finish_channel(3);
 }
 
 void DMA::do_dma4_transfer() {
 	if constexpr (SHOW_LOGS) std::cout << "DOING DMA4 transfer\n";
 	clear_bit(channels[4].chcr, CHCR_START_TRANSFER);
+	finish_channel(4);
 }
 
 void DMA::do_dma5_transfer() {
 	if constexpr (SHOW_LOGS) std::cout << "DOING DMA5 transfer\n";
 	clear_bit(channels[5].chcr, CHCR_START_TRANSFER);
+	finish_channel(5);
 }
 
 void DMA::do_dma6_transfer() {
@@ -138,6 +144,7 @@ void DMA::do_dma6_transfer() {
 	}
 	if constexpr (SHOW_LOGS) std::cout << "DID DMA6 transfer\n";
 	clear_bit(ch.chcr, CHCR_START_TRANSFER);
+	finish_channel(6);
 }
 
 void DMA::tick_component() {

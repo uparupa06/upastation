@@ -24,6 +24,7 @@ struct CpuException {
 };
 
 constexpr uint8_t NUM_MAIN_CPU_REGISTERS = 32;
+constexpr uint64_t CPU_CLOCK_FREQUENCY = 33868800;
 
 class MIPS {
 public:
@@ -36,6 +37,7 @@ public:
 
 	// mips.cpp
 	void tick_component();
+	void tick_timers();
 	void putchar();
 	void initialise();
 	void end();
@@ -51,7 +53,8 @@ public:
 	void do_ctc(const Instruction& instruction, int cop);
 	void do_cop(const Instruction& instruction, int cop);
 	void cop_branch(const Instruction& instruction, int cop);
-
+	void gpu_tick();
+	
 	// delay_slot.cpp
 	uint32_t pipeline();
 	uint32_t branch_pc();
@@ -199,8 +202,8 @@ public:
 		return frames;
 	}
 
-	void tick_timers() {
-		memory.tick_timers();
+	void cdrom_tick() {
+		memory.cdrom_tick();
 	}
 	
 private:

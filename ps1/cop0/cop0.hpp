@@ -124,6 +124,14 @@ public:
 		return CAUSE;
 	}
 
+	void set_CAUSE(uint32_t value) {
+		CAUSE = value;
+	}
+
+	bool interrupt_pending() {
+		return IEc() && (CAUSE & SR & 0xFF00);
+	}
+
 private:
 
 	MIPS* mips = nullptr;
