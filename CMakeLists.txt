@@ -7,6 +7,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(upastation
+    ps1/cdrom/cdrom.cpp
+    ps1/cdrom/cdrom.hpp
+    
     ps1/cop0/cop0.hpp
     ps1/cop0/cop0.cpp
     ps1/cop0/cop0_exception.cpp
@@ -21,13 +24,18 @@ add_executable(upastation
     ps1/gpu/gpu.cpp
     ps1/gpu/gpu_display.cpp
     ps1/gpu/gpu.hpp
+    ps1/gpu/gpu_irq.cpp
     ps1/gpu/gpu_state.hpp
     ps1/gpu/gpu_rasterise.cpp
+
+    ps1/irq/irq.hpp
+    ps1/irq/irq.cpp
 
     ps1/main/main.cpp
 
     ps1/memory/dma.hpp
     ps1/memory/dma.cpp
+    ps1/memory/dma_irq.cpp
     ps1/memory/memory.hpp
     ps1/memory/memory.cpp
     ps1/memory/memory_io.cpp
@@ -52,10 +60,13 @@ add_executable(upastation
     ps1/test_handler/test_handler.hpp
     ps1/test_handler/test_memory.hpp
 
+    ps1/timers/timer.hpp
+    ps1/timers/timer.cpp
     ps1/timers/timer_manager.hpp
     ps1/timers/timer_manager.cpp
     ps1/timers/timer_manager_rw.cpp
     ps1/timers/timer_ext.cpp
+    ps1/timers/timer_rw.cpp
 
     nlohmann/json.hpp
 )
@@ -64,8 +75,10 @@ target_include_directories(upastation PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/main
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/memory
+    ${CMAKE_CURRENT_SOURCE_DIR}/ps1/cdrom
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/cop0
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/cop2
+    ${CMAKE_CURRENT_SOURCE_DIR}/ps1/irq
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/mips
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/misc
     ${CMAKE_CURRENT_SOURCE_DIR}/ps1/ps1
