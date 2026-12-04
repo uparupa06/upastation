@@ -37,7 +37,7 @@ struct SIO {
 				}
 				uint8_t value_received = receive_data();
 				RXRDY = !(rx_fifo.empty());
-				return receive_data();
+				return value_received;
 			}
 			case 1:
 			case 2:
@@ -86,11 +86,11 @@ struct SIO {
 			      (PERROR << 3) | (OE    << 4) | (FE  << 5) |
 			      (SR_BRK << 6) | (DSR   << 7);
 			case 1:
-				return (CTS << 0) | (IRQ << 1) | ((baudrate_timer & 0x3F) << 2);
+				return (CTS << 0) | (IRQ << 1) | ((baudrate_timer & 0x1F) << 3);
 			case 2:
-				return (baudrate_timer >> 6) & 0xFF;
+				return (baudrate_timer >> 5) & 0xFF;
 			case 3:
-				return (baudrate_timer >> 14) & 0xFF;
+				return (baudrate_timer >> 13) & 0xFF;
 			default:
 				return 0xFF;
 		} 
@@ -174,7 +174,7 @@ struct SIO {
 		}
 	}
 
-	void write_CR(uint8_t byte, uint8_t value) {
+	void write_CR(uint8_t byte, uint8_t value, bool clearing = false) {
 		switch (byte) {
 			case 0:
 				TXEN   = (value >> 0) & 1;
@@ -184,6 +184,29 @@ struct SIO {
 				ERRRST = (value >> 4) & 1;
 				RTS    = (value >> 5) & 1;
 				INTRST = (value >> 6) & 1;
+				if (ERRRST) {
+					PERROR = false;
+					OE = false;
+					FE = false;
+					SR_BRK = false;
+					IRQ = false;
+					ERRRST = false;
+				}
+				if (INTRST && !clearing) {
+					rx_fifo.clear();
+					tx_fifo.clear();
+
+					write_MR(0, 0);
+					write_MR(1, 0);
+					
+					write_CR(0, 0, true);
+					write_CR(1, 0, true);
+					write_CR(2, 0, true);
+					write_CR(3, 0, true);
+
+					reload_value = 0;
+					INTRST = false;
+				}
 				break;
 			case 1:
 				BUFSZ  = (value >> 0) & 3;
@@ -219,8 +242,10 @@ struct SIO {
 		switch (byte) {
 		case 0:
 			reload_value = (reload_value & 0xFF00) | value;
+			break;
 		case 1:
 			reload_value = (value << 8) | (reload_value & 0xFF);
+			break;
 		default:
 			break;
 		}
@@ -276,7 +301,7 @@ struct SIO {
 
 		if (!is_sio_1 && sio_0_device) {
 			bool old_DSR = DSR;
-			DSR = ~(sio_0_device->get_ACK());
+			DSR = !(sio_0_device->get_ACK());
 			ACK_event = old_DSR && !DSR;
 		}
 	}

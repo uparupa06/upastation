@@ -201,7 +201,7 @@ public:
 
 	uint8_t read8(uint32_t addr) {
 		if (((addr & 0x1FFFFFF0) == SIO0_ADDRESS) || ((addr & 0x1FFFFFF0) == SIO1_ADDRESS)) {
-			return 0xFF;
+			return sio.sio_read(addr & 0x1FFFFFFF);
 		}
 		if ((addr & 0x1FFFFFFF) >= CDROM_PORT_0_ADDRESS && (addr & 0x1FFFFFFF) <= CDROM_PORT_3_ADDRESS) {
 			return cdrom.host_interface_read(addr & 0x1FFFFFFF);

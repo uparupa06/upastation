@@ -383,10 +383,3 @@ uint16_t GPU::fetch_polygon_texture(uint16_t tex_u, uint16_t tex_v, bool is_rect
 
 	return pixel;
 }
-
-/*
-Get vram at that UV coord (considering 4-bit, 8-bit colour support)?
-
-Unsure on exact formulae for handling 4-bit/8-bit textures...
-
-*/
