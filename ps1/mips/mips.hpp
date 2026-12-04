@@ -236,6 +236,7 @@ private:
 	// load_delay.cpp -> for load delays for general purpose registers
 	uint32_t  load_value[NUM_MAIN_CPU_REGISTERS] = {};
 	LoadDelay load_pending[NUM_MAIN_CPU_REGISTERS] = {};
+	std::vector<uint8_t> pending_load_registers {};
 
 	// mips_testing.cpp (for test handler)
 	bool delay_branch_slot;

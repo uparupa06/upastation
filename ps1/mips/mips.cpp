@@ -55,7 +55,9 @@ void MIPS::tick_component() {
 	try {
 		if (current_instruction.definition) {
 			(this->*current_instruction.definition->execute)(current_instruction);
-			putchar();
+			if constexpr (DO_PUTCHAR) {
+				putchar();
+			}
 		} else if (TESTING_CPU) {
 			end();
 		} else {
@@ -79,7 +81,7 @@ void MIPS::tick_component() {
 	}
  	
  	// TEMPORARY FOR NOW
-	if (mips_tick >= 564500) {
+	if (mips_tick >= 564480) {
 		frames++;
 		sdl_loop();
 		mips_tick = 0;

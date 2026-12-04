@@ -13,6 +13,7 @@
 #include "irq.hpp"
 #include "cdrom.hpp"
 #include "timer.hpp"
+#include "sio.hpp"
 
 /*
 TO-DO:
@@ -50,6 +51,8 @@ constexpr uint32_t CDROM_PORT_3_ADDRESS = 0x1F801803;
 
 constexpr uint32_t SIO0_ADDRESS = 0x1F801040;
 constexpr uint32_t SIO1_ADDRESS = 0x1F801050;
+constexpr uint32_t SIO_START_ADDRESS = 0x1F801040;
+constexpr uint32_t SIO_END_ADDRESS   = 0x1F80105F;
 
 enum MemoryRegion : uint8_t {
 	KSEG0 = 0,
@@ -124,6 +127,7 @@ public:
 
 	void tick_timers() {
 		timers.system_clock_tick();
+		sio.tick();
 	}
 
 	void set_isolate_cache(bool on) {
@@ -201,6 +205,9 @@ public:
 		}
 		if ((addr & 0x1FFFFFFF) >= CDROM_PORT_0_ADDRESS && (addr & 0x1FFFFFFF) <= CDROM_PORT_3_ADDRESS) {
 			return cdrom.host_interface_read(addr & 0x1FFFFFFF);
+		}
+		if ((addr & 0x1FFFFFFF) >= SIO_START_ADDRESS && (addr & 0x1FFFFFFF) <= SIO_END_ADDRESS) {
+			return sio.sio_read(addr & 0x1FFFFFFF);
 		}
 		uint8_t* byte = map(addr, false);
 		if (io_port_access) {
@@ -299,6 +306,10 @@ public:
 	void write8(uint32_t addr, uint8_t value) {
 		if ((addr & 0x1FFFFFFF) >= CDROM_PORT_0_ADDRESS && (addr & 0x1FFFFFFF) <= CDROM_PORT_3_ADDRESS) {
 			cdrom.host_interface_write(addr & 0x1FFFFFFF, value);
+			return;
+		}
+		if ((addr & 0x1FFFFFFF) >= SIO_START_ADDRESS && (addr & 0x1FFFFFFF) <= SIO_END_ADDRESS) {
+			sio.sio_write(addr & 0x1FFFFFFF, value);
 			return;
 		}
 		uint8_t* byte = map(addr, true);
@@ -493,6 +504,7 @@ public:
 		dma.connect_irq(&irq);
 		timers.connect_irq(&irq);
 		cdrom.connect_irq(&irq);
+		sio.connect_irq(&irq);
 
 		gpu.connect_timer_manager(&timers);
 		timers.connect_gpu(&gpu);
@@ -541,6 +553,7 @@ private:
 	IRQ irq;
 	TimerManager timers;
 	CDROM cdrom;
+	SIOManager sio;
 };
 
 

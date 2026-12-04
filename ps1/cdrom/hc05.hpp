@@ -2,42 +2,6 @@
 #include "utility.hpp"
 #include <cstdint>
 #include <iomanip>
-#include <queue>
-
-struct FIFO {
-	uint8_t size = 0;
-	std::queue<uint8_t> data {};
-
-	uint8_t dequeue() {
-		uint8_t element = 0;
-		if (size > 0) {
-			element = data.front();
-			data.pop();
-			size--;
-		}
-		return element;
-	}
-
-	void enqueue(uint8_t value) {
-		if (size < 16) {
-			data.push(value);
-			size++;
-		}
-	}
-
-	bool empty() {
-		return size == 0;
-	}
-
-	bool full() {
-		return size >= 16;
-	}
-
-	void clear() {
-		data = {};
-		size = 0;
-	}
-};
 
 class HC05 {
 public:
@@ -58,7 +22,6 @@ public:
 				enqueue_result(0x02);
 				return;
 			case 0x19:
-				std::cout << "SUBFUNCTION COMMAND\n";
 				sub_function();
 				return;
 			default:
@@ -70,17 +33,15 @@ public:
 
 	void sub_function() {
 		uint8_t subfunc = dequeue_parameter();
-		std::cout << "GOT SUBFUNC " << (int)subfunc << "\n";
 		switch (subfunc) {
 			case 0x00:
 				INTSTS = 3;
 				return;
 			case 0x20:
-				std::cout << "YYMMDD\n";
-				enqueue_result(0x98);
-				enqueue_result(0x06);
-				enqueue_result(0x10);
-				enqueue_result(0xC3);
+				enqueue_result(0x94);
+				enqueue_result(0x09);
+				enqueue_result(0x19);
+				enqueue_result(0xC0);
 				INTSTS = 3;
 				return;
 			default:
@@ -91,7 +52,6 @@ public:
 	}
 
 	void enqueue_parameter(uint8_t parameter) {
-		std::cout << "ENQUEUED PARAMETER\n" << std::hex << (int)parameter << "\n";
 		parameter_fifo.enqueue(parameter);
 	}
 
@@ -126,6 +86,6 @@ public:
 private:
 	uint8_t INTSTS = 0;
 
-	FIFO parameter_fifo;
-	FIFO result_fifo;
+	FIFO parameter_fifo { .max_size = 16 };
+	FIFO result_fifo { .max_size = 16 };
 };

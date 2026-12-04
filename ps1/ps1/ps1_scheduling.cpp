@@ -1,7 +1,7 @@
 #include "ps1.hpp"
 #include <chrono>
 
-const std::string exe = "VBLANK.exe";
+const std::string exe = "Failing/RenderTextureRectangle/CLUT8BPP/RenderTextureRectangleCLUT8BPP.exe";
 
 void PS1::run() {
 	initialise();
@@ -26,7 +26,7 @@ void PS1::run() {
 	int frames = mips.get_frames();
 
 	float fps = (float)frames / (float)(std::chrono::duration_cast<std::chrono::seconds>(end - begin).count());
-	std::cout << "FPS " << (int)fps << "\n";
+	std::cout << "FPS " << std::dec << (int)fps << "\n";
 }
 
 void PS1::initialise() {

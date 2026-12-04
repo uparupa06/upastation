@@ -24,9 +24,6 @@ public:
 	}
 
 	uint8_t host_interface_read(uint32_t addr) {
-		std::cout << "CDROM READ\n";
-		std::cout << std::setw(8) << std::setfill('0') << std::hex << (int)addr << "\n";
-		std::cout << "BANK " << (int)RA << "\n";
 		switch (addr & 0xF) {
 			case 0:
 				return read_HSTS();
@@ -48,7 +45,6 @@ public:
 	}
 
 	uint8_t read_RESULT() {
-		std::cout << "READING RESULT\n";
 		return hc05.dequeue_result();
 	}
 
@@ -66,10 +62,6 @@ public:
 	}
 
 	void host_interface_write(uint32_t addr, uint8_t value) {
-		std::cout << "CDROM WRITE\n";
-		std::cout << std::setw(8) << std::setfill('0') << std::hex << (int)addr << "\n";
-		std::cout << std::setw(2) << std::setfill('0') << std::hex << (int)value << "\n";
-		std::cout << "BANK " << (int)RA << "\n";
 		switch (addr & 0xF) {
 			case 0: {
 				write_ADDRESS(value);

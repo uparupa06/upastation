@@ -20,9 +20,9 @@ uint16_t apply_semi_transparency(uint16_t B, uint16_t F, uint8_t ABR) {
 
 	switch (ABR) {
 		case 0:
-			b_r /= 2; b_g /= 2; b_b /= 2;
-			f_r /= 2; f_g /= 2; f_b /= 2;
-			b_r += f_r; b_g += f_g; b_b += f_b;
+			b_r = (b_r + f_r) / 2;
+			b_g = (b_g + f_g) / 2;
+			b_b = (b_b + f_b) / 2;
 			break;
 		case 1:
 			if (b_r + f_r > 0x1F) {
@@ -47,12 +47,12 @@ uint16_t apply_semi_transparency(uint16_t B, uint16_t F, uint8_t ABR) {
 			} else {
 				b_r -= f_r;
 			}
-			if ((int)b_g + (int)f_g < 0x00) {
+			if ((int)b_g - (int)f_g < 0x00) {
 				b_g = 0x00;
 			} else {
 				b_g -= f_g;
 			}
-			if ((int)b_b + (int)f_b < 0x00) {
+			if ((int)b_b - (int)f_b < 0x00) {
 				b_b = 0x00;
 			} else {
 				b_b -= f_b;
@@ -106,20 +106,40 @@ void GPU::draw_rectangle() {
 	uint8_t b = rectangle.b >> 3;
 	uint16_t pixel = (b << 10) | (g << 5) | r;
 
+	uint16_t v = rectangle.v + (IY ? rectangle.height : 0);
+
 	for (int y = 0; y < rectangle.height; y++) {
+		
+		uint16_t u = rectangle.u + (IX ? rectangle.width : 0);
+
 		for (int x = 0; x < rectangle.width; x++) {
+			bool transparent = false;
+			bool textured = false;
+
 			if (rectangle.TGE) {
-				// handle textures here
+				textured = true;
+				pixel = fetch_polygon_texture(u, v, true); // TEXTURE HANDLING FOR RECTANGLES
+				transparent = (pixel == 0);
 			}
 			uint32_t rect_x = (rectangle.upper_left_x + x) & 1023;
 			uint32_t rect_y = (rectangle.upper_left_y + y) & 511;
 			
-			uint16_t& B = vram[rect_y][rect_x];
-			if (rectangle.ABE) {
-				B = apply_semi_transparency(B, pixel, ABR);
-			} else {
-				B = pixel;
+			if (!transparent) {
+				bool blend = rectangle.ABE && (!textured || (pixel & 0x8000));
+				put_pixel(rect_x, rect_y, pixel, blend);
 			}
+
+			if (IX) {
+				u--;
+			} else {
+				u++;
+			}
+		}
+
+		if (IY) {
+			v--;
+		} else {
+			v++;
 		}
 	}
 }
@@ -153,19 +173,19 @@ void GPU::add_offset(Vertex& v) {
 	v.y += drawing_y_offset;
 }
 
-int cross_product_z(Vertex a, Vertex b, Vertex c) {
+int cross_product_z(const Vertex& a, const Vertex& b, const Vertex& c) {
 	return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
 
-bool triangle_condition(Vertex p, Vertex a, Vertex b) {
+bool triangle_condition(const Vertex& p, const Vertex& a, const Vertex& b) {
 	return cross_product_z(a, b, p) < 0;
 }
 
-bool is_inside_triangle(Vertex p, Vertex a, Vertex b, Vertex c) {
+bool is_inside_triangle(const Vertex& p, const Vertex& a, const Vertex& b, const Vertex& c) {
 	return !(triangle_condition(p, a, b) || triangle_condition(p, b, c) || triangle_condition(p, c, a));
 }
 
-Weights interpolate_barycentric(Vertex p, Vertex a, Vertex b, Vertex c) {
+Weights interpolate_barycentric(const Vertex& p, const Vertex& a, const Vertex& b, const Vertex& c) {
 	float divisor = (float)(((b.y - c.y) * (a.x - c.x)) + ((c.x - b.x) * (a.y - c.y)));
 	Weights w;
 	w.a = (float)(((b.y - c.y) * (p.x - c.x)) + ((c.x - b.x) * (p.y - c.y))) / divisor;
@@ -174,8 +194,9 @@ Weights interpolate_barycentric(Vertex p, Vertex a, Vertex b, Vertex c) {
 	return w;
 }
 
-uint32_t apply_weights(Weights w, uint32_t a, uint32_t b, uint32_t c) {
-	return (w.a * a) + (w.b * b) + (w.c * c);
+uint32_t apply_weights(const Weights& w, uint32_t a, uint32_t b, uint32_t c) {
+	float f = (w.a * a) + (w.b * b) + (w.c * c);
+	return f < 0 ? 0 : (f > 255 ? 255 : (uint32_t)(f));
 }
 
 void dither(uint8_t& c, int8_t dither) {
@@ -196,6 +217,24 @@ void dither_16(uint16_t& c, int8_t dither) {
 	} else {
 		c += dither;
 	}
+}
+
+void GPU::put_pixel(int x, int y, uint16_t src, bool blend) {
+	uint16_t& dst = vram[y][x];
+
+	if (PBC && (dst & 0x8000)) {
+		return;
+	}
+
+	if (blend) {
+		src = apply_semi_transparency(dst, src, ABR) | (src & 0x8000);
+	}
+
+	if (PBW) {
+		src |= 0x8000;
+	}
+
+	dst = src;
 }
 
 void GPU::rasterise_triangle(Vertex a, Vertex b, Vertex c) {
@@ -235,8 +274,8 @@ void GPU::rasterise_triangle(Vertex a, Vertex b, Vertex c) {
 		pixel = (col_b << 10) | (col_g << 5) | col_r;
 	}
 
-	for (int x = min_x; x < max_x; x++) {
-		for (int y = min_y; y < max_y; y++) {
+	for (int x = min_x; x <= max_x; x++) {
+		for (int y = min_y; y <= max_y; y++) {
 			Vertex p;
 			p.x = x;
 			p.y = y;
@@ -244,6 +283,10 @@ void GPU::rasterise_triangle(Vertex a, Vertex b, Vertex c) {
 				if (p.x >= 0 && p.x < 1024 && p.y >= 0 && p.y < 512) {
 					uint8_t col_r, col_g, col_b;
 					uint32_t tex_u, tex_v;
+
+					uint16_t texel = 0;
+					bool textured = false;
+					bool transparent = false;
 					switch (polygon.render_type) {
 						case PolygonRenderType::GourardShadeNOTEX: {
 							w = interpolate_barycentric(p, a, b, c);
@@ -269,7 +312,10 @@ void GPU::rasterise_triangle(Vertex a, Vertex b, Vertex c) {
 							w = interpolate_barycentric(p, a, b, c);
 							tex_u = apply_weights(w, a.u, b.u, c.u);
 							tex_v = apply_weights(w, a.v, b.v, c.v);
-							pixel = fetch_polygon_texture(tex_u, tex_v);
+							texel = fetch_polygon_texture(tex_u, tex_v);
+							textured = true;
+							transparent = (texel == 0);
+							pixel = texel;
 							break;
 						default:
 							break;
@@ -284,15 +330,11 @@ void GPU::rasterise_triangle(Vertex a, Vertex b, Vertex c) {
 						dither(col_g, dither_value);
 						dither(col_b, dither_value);
 
-						pixel = ((col_b & 0x1F) << 10) | ((col_g & 0x1F) << 5) | (col_r & 0x1F);
+						pixel = ((col_b & 0x1F) << 10) | ((col_g & 0x1F) << 5) | (col_r & 0x1F) | (texel & 0x8000);
 					}
-					if (pixel) {
-						uint16_t& B = vram[p.y][p.x];
-						if (polygon.ABE) {
-							B = apply_semi_transparency(B, pixel, ABR);
-						} else {
-							B = pixel;
-						}
+					if (!transparent) {
+						bool blend = polygon.ABE && (!textured || (texel & 0x8000));
+						put_pixel(p.x, p.y, pixel, blend);
 					}
 				}
 			}
@@ -305,8 +347,7 @@ uint16_t apply_mask(uint16_t tex_coord, uint8_t mask, uint8_t offset) {
 	return tex_coord;
 }
 
-// Seems to get visual results(?) But texture lookup still completely failing... (just receiving orange colour)3
-uint16_t GPU::fetch_polygon_texture(uint16_t tex_u, uint16_t tex_v) {
+uint16_t GPU::fetch_polygon_texture(uint16_t tex_u, uint16_t tex_v, bool is_rectangle) {
 	
 	uint16_t u = apply_mask(tex_u, texture_window_mask_x, texture_window_offset_x);
 	uint16_t v = apply_mask(tex_v, texture_window_mask_y, texture_window_offset_y);
@@ -322,17 +363,18 @@ uint16_t GPU::fetch_polygon_texture(uint16_t tex_u, uint16_t tex_v) {
 	
 	switch (TPF) {
 		case 0:
-			texel = vram[page_y + v + (u / 4096)][(page_x + (u / 4)) & 1023];
-			palette_index = (texel >> (u & 3) * 4) & 0xF;
-			pixel = vram[clut_y + (palette_index / 1024)][(clut_x + palette_index) & 1023];
+			texel = vram[(page_y + v) & 511][(page_x + (u >> 2)) & 1023];
+			palette_index = (texel >> ((u & 3) * 4)) & 0xF;
+			pixel = vram[clut_y & 511][(clut_x + palette_index) & 1023];
 			break;
 		case 1:
-			texel = vram[page_y + v + (u / 2048)][(page_x + (u / 2)) & 1023];
-			palette_index = (texel >> (u & 1) * 8) & 0xFF;
-			pixel = vram[clut_y + (palette_index / 1024)][(clut_x + palette_index) & 1023];
+			texel = vram[(page_y + v) & 511][(page_x + (u >> 1)) & 1023];
+			palette_index = (texel >> ((u & 1) * 8)) & 0xFF;
+			pixel = vram[clut_y & 511][(clut_x + palette_index) & 1023];
 			break;
 		case 2:
-			pixel = vram[page_y + v + (u / 1024)][(page_x + u) & 1023];
+		case 3:
+			pixel = vram[(page_y + v) & 511][(page_x + u) & 1023];
 			break;
 		default:
 			if constexpr (SHOW_LOGS) std::cout << "RESERVED TPF VALUE\n";

@@ -9,6 +9,7 @@ void GPU::receive_command(uint32_t value) {
 	// GPU Memory Transfer Commands (Incomplete)
 
 	switch (value >> 29) {
+		case 0b000: break;
 		case 0b001: receive_polygon(value); return;
 		case 0b100: gpu_state = GPUState::VRAM_VRAM_Source_Coord; return;
 		case 0b101: gpu_state = GPUState::CPU_VRAM_Destination_Coord; return;
@@ -21,8 +22,12 @@ void GPU::receive_command(uint32_t value) {
 			break;
 	}
 
-	// Rendering attributgp1_read(e commands (INCOMPLETE)
+	// Rendering attribute commands (INCOMPLETE)
 	switch (value >> 24) {
+		case 0x00:
+		case 0x01:
+			gpu_state = GPUState::Idle;
+			return;
 		case 0xE1:
 			TBX = (value & 0xF);
 			TBY = ((value >> 4) & 1);
@@ -137,7 +142,13 @@ void GPU::handle_polygon(uint32_t value) {
 			polygon.vertices.push_back(polygon.v);
 			polygon.vert_passed++;
 			if (polygon.vert_passed == polygon.max_verts) {
-				polygon.render_type = polygon.TME ? PolygonRenderType::FlatModTEX : PolygonRenderType::FlatShadeNOTEX;
+				if (!polygon.TME) {
+					polygon.render_type = polygon.IIP ? PolygonRenderType::GourardShadeNOTEX : PolygonRenderType::FlatShadeNOTEX;
+				} else if (polygon.TGE) {
+					polygon.render_type = PolygonRenderType::RawTEX;
+				} else {
+					polygon.render_type = polygon.IIP ? PolygonRenderType::GourardModTEX : PolygonRenderType::FlatModTEX;
+				}
 				draw_polygon();
 				gpu_state = GPUState::Idle;
 			}
@@ -349,7 +360,7 @@ void GPU::blit_command(uint32_t value) {
 			gpu_state = GPUState::VRAM_CPU_Width_Height;
 			break;
 		case GPUState::VRAM_CPU_Width_Height:
-			set_gp1_bit(27);
+			RFFL = true;
 			blit.size.width  = ((value & 0x3FF) - 1 & 0x3FF) + 1;
 			blit.size.height = (((value >> 16) & 0x1FF) - 1 & 0x1FF) + 1;
 			blit.counter = blit.size.width * blit.size.height;
@@ -407,7 +418,7 @@ uint32_t GPU::gp0_read() {
 	data |= (uint32_t)(blit_vram_cpu()) << 16;
 	
 	if (blit.counter == 0) {
-		clear_gp1_bit(27);
+		RFFL = false;
 		gpu_state = GPUState::Idle;
 	}
 
@@ -466,7 +477,7 @@ void GPU::handle_rectangle(uint32_t value) {
 		case GPUState::Rectangle_Vertex1:
 			rectangle.upper_left_x = value & 0xFFFF;
 			rectangle.upper_left_y = (value >> 16);
-			if (rectangle.TGE) {
+			if (rectangle.TME) {
 				gpu_state = GPUState::Rectangle_UV;
 			} else if (rectangle.size == 0) {
 				gpu_state = GPUState::Rectangle_Width_Height;
@@ -476,7 +487,9 @@ void GPU::handle_rectangle(uint32_t value) {
 			}
 			break;
 		case GPUState::Rectangle_UV:
-			// INCOMPLETE, HANDLE UV HERE
+			pass_clut(value >> 16);
+			rectangle.u = value & 0xFF;
+			rectangle.v = (value >> 8) & 0xFF;
 			if (rectangle.size == 0) {
 				gpu_state = GPUState::Rectangle_Width_Height;
 			} else {

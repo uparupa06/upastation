@@ -77,6 +77,8 @@ struct Rectangle {
 
 	uint16_t upper_left_x, upper_left_y;
 
+	uint16_t u, v;
+
 	// TEXTURE STUFF NOT YET ADDED
 };
 

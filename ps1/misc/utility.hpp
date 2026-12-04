@@ -8,12 +8,14 @@
 #include <iostream>
 #include <string>
 #include <iomanip>
+#include <deque>
 
 // CONSTANTS
 constexpr bool TESTING_CPU = false;
 constexpr bool END_UPON_EXCEPTION = false;
 constexpr bool SIDELOAD_EXE = false;
 constexpr bool SHOW_LOGS = false;
+constexpr bool DO_PUTCHAR = false;
 
 template<typename T>
 requires std::is_unsigned_v<T>
@@ -78,6 +80,62 @@ struct Cycle {
 	int sz;
 	uint32_t addr;
 	uint32_t val;
+};
+
+struct FIFO {
+	uint8_t size = 0;
+	uint8_t max_size = 0;
+	uint8_t dummy_value = 0;
+	std::deque<uint8_t> data {};
+
+	uint8_t dequeue() {
+		uint8_t element = dummy_value;
+		if (size > 0) {
+			element = data.front();
+			data.pop_front();
+			size--;
+		}
+		return element;
+	}
+
+	void enqueue(uint8_t value) {
+		if (size < max_size) {
+			data.push_back(value);
+			size++;
+		} else {
+			if (overrun_flag) {
+				*overrun_flag = true;
+			}
+			if (overwrite_last) {
+				data.pop_front();
+				data.push_back(value);
+			}
+		}
+	}
+
+	uint8_t get(uint8_t index) {
+		if (index >= size) {
+			return 0;
+		} else {
+			return data[index];
+		}
+	}
+
+	bool empty() {
+		return size == 0;
+	}
+
+	bool full() {
+		return size >= max_size;
+	}
+
+	void clear() {
+		data = {};
+		size = 0;
+	}
+
+	bool overwrite_last = false;
+	bool* overrun_flag = nullptr;
 };
 
 // Terminal colours sourced from https://gist.github.com/Kielx/2917687bc30f567d45e15a4577772b02

@@ -1,0 +1,11 @@
+build/
+.vscode/
+.idea/
+
+*.a
+*.elf
+*.exe
+*.zip
+
+*-amd64
+*-386

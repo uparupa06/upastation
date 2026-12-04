@@ -47,12 +47,13 @@ public:
 	void sdl_loop();
 
 	// gpu_rasterise.cpp
+	void put_pixel(int x, int y, uint16_t src, bool blend);
 	void draw_rectangle();
 	void draw_quick_rectangle();
 	void draw_polygon();
 	void add_offset(Vertex& v);
 	void rasterise_triangle(Vertex a, Vertex b, Vertex c);
-	uint16_t fetch_polygon_texture(uint16_t tex_u, uint16_t tex_v);
+	uint16_t fetch_polygon_texture(uint16_t tex_u, uint16_t tex_v, bool is_rectangle = false);
 
 	// gpu.cpp
 	void receive_command(uint32_t value);

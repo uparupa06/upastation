@@ -68,11 +68,20 @@ void DMA::do_dma2_transfer() {
 			uint32_t dma_len = extract_bits(ch.bcr, 0, 15);
 			if (transfer_mode == 1) {
 				dma_len *= extract_bits(ch.bcr, 16, 31);
+			} else if (dma_len == 0) {
+				dma_len = 0x10000;
 			}
-			for (int i = 0; i < dma_len; i++) {
-				uint32_t data = memory->read32(address);
-				gpu->gp0_write(data);
-				address += 4;
+
+			bool from_ram = ch.chcr & 1;
+			int32_t step = (ch.chcr & 2) ? -4 : 4;
+
+			for (uint32_t i = 0; i < dma_len; i++) {
+				if (from_ram) {
+					gpu->gp0_write(memory->read32(address));
+				} else {
+					memory->write32(address, gpu->gp0_read());
+				}
+				address = (address + step) & 0x1FFFFC;
 			}
 			break;
 		}
@@ -95,7 +104,7 @@ void DMA::do_dma2_transfer() {
 				}
 				transferred++;
 			} while (!(next_address & (1 << 23)) && transferred < MAX_TRANSFER);
-
+			ch.addr = 0xFFFFFF;
 			break;
 		}
 		default:
@@ -109,6 +118,7 @@ void DMA::do_dma2_transfer() {
 
 void DMA::do_dma3_transfer() {
 	if constexpr (SHOW_LOGS) std::cout << "DOING DMA3 transfer\n";
+	std::cout << "DMA3\n";
 	clear_bit(channels[3].chcr, CHCR_START_TRANSFER);
 	finish_channel(3);
 }
